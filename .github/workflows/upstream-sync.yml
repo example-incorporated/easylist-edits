@@ -1,0 +1,116 @@
+name: Upstream Sync
+
+# Keeps master in sync with easylist/easylist.
+# - Clean updates (fast-forward or conflict-free merge) are applied automatically
+#   via GitHub's "Sync fork" API.
+# - When upstream conflicts with fork edits, an issue is opened and assigned to the
+#   Copilot coding agent, which merges upstream and opens a PR resolving conflicts.
+#
+# Optional secret UPSTREAM_SYNC_TOKEN (user PAT; fine-grained with Contents,
+# Issues, Pull requests and Workflows read/write on this repo) is required to:
+#   - sync upstream changes that touch .github/workflows/*
+#   - assign the Copilot coding agent (GITHUB_TOKEN cannot assign Copilot)
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: easylist/easylist
+  BRANCH: master
+  SYNC_LABEL: upstream-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync fork with upstream
+        id: sync
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const branch = process.env.BRANCH;
+            try {
+              const { data } = await github.request('POST /repos/{owner}/{repo}/merge-upstream', { owner, repo, branch });
+              core.info(`Synced: ${data.merge_type} - ${data.message}`);
+              core.setOutput('result', 'synced');
+              await core.summary.addHeading('Upstream sync').addRaw(`✅ ${data.message} (${data.merge_type})`).write();
+            } catch (err) {
+              if (err.status === 409) {
+                core.warning(`Merge conflict with upstream: ${err.message}`);
+                core.setOutput('result', 'conflict');
+                await core.summary.addHeading('Upstream sync').addRaw('⚠️ Conflicts with upstream; handing off to Copilot.').write();
+              } else {
+                core.setFailed(`Sync failed (${err.status}): ${err.message}. If upstream changed workflow files, set UPSTREAM_SYNC_TOKEN with Workflows permission.`);
+              }
+            }
+
+      - name: Close resolved sync issues
+        if: steps.sync.outputs.result == 'synced'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --label "$SYNC_LABEL" --state open --json number -q '.[].number'); do
+            gh issue close "$n" --comment "Fork is now in sync with \`$UPSTREAM_REPO\`. Closing."
+          done
+
+      - name: Hand off conflicting merge to Copilot
+        if: steps.sync.outputs.result == 'conflict'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ASSIGN_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list --label "$SYNC_LABEL" --state open --json number -q '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "Sync issue #$existing already open; skipping."
+            exit 0
+          fi
+
+          gh label create "$SYNC_LABEL" --color 0E8A16 --description "Upstream merge requiring conflict resolution" --force
+
+          upstream_sha=$(gh api "repos/$UPSTREAM_REPO/commits/$BRANCH" -q .sha)
+          compare=$(gh api "repos/$UPSTREAM_REPO/compare/$BRANCH...${GITHUB_REPOSITORY%%/*}:${GITHUB_REPOSITORY##*/}:$BRANCH" -q '"ahead \(.ahead_by), behind \(.behind_by)"')
+
+          body=$(cat <<EOF
+          The automatic upstream sync hit merge conflicts. \`$BRANCH\` is $compare relative to \`$UPSTREAM_REPO@$BRANCH\` (upstream head: \`$upstream_sha\`).
+
+          ## Task for Copilot
+          1. \`git remote add upstream https://github.com/$UPSTREAM_REPO.git && git fetch upstream $BRANCH\`
+          2. From \`$BRANCH\`, run \`git merge upstream/$BRANCH\` (a real merge — do **not** rebase or squash, so history stays traceable).
+          3. Resolve every conflict:
+             - Keep all fork-specific edits (rules, scripts, workflows, docs added in this fork) unless upstream made the identical change.
+             - Accept upstream additions/removals of filter rules elsewhere; do not drop upstream rules.
+             - For filter lists, keep one rule per line, no duplicates, and preserve section ordering/headers.
+          4. Run existing checks where possible (see \`.github/workflows/lint.yml\` and \`build.yml\`) and fix any failures caused by the merge.
+          5. Open a PR into \`$BRANCH\` titled "Merge upstream $UPSTREAM_REPO" summarising each conflict and how it was resolved. Flag any resolution you are unsure about for human review.
+          EOF
+          )
+
+          url=$(gh issue create --title "Upstream sync: resolve merge conflicts with $UPSTREAM_REPO" --label "$SYNC_LABEL" --body "$body")
+          num=${url##*/}
+          echo "Created $url"
+
+          if [ -z "$ASSIGN_TOKEN" ]; then
+            echo "::warning::UPSTREAM_SYNC_TOKEN not set; assign Copilot to $url manually."
+            exit 0
+          fi
+          GH_TOKEN="$ASSIGN_TOKEN" gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$num/assignees" \
+            -f 'assignees[]=copilot-swe-agent[bot]' \
+            -f "agent_assignment[target_repo]=$GITHUB_REPOSITORY" \
+            -f "agent_assignment[base_branch]=$BRANCH" >/dev/null \
+            && echo "Assigned Copilot to #$num" \
+            || echo "::warning::Could not assign Copilot to #$num; assign manually."
