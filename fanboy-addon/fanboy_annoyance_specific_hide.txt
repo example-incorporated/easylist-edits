@@ -562,6 +562,7 @@ damemagazine.com##.an_independent
 sdvoice.info##.ancr-group
 darkreading.com##.announcement
 civitai.com##.announcements
+civitai.red##.announcements
 adguard-dns.io,adguard-mail.com,adguard-vpn.com,adguard.com##.annoyance
 thebookseller.com##.ao-cpa
 dailysabah.com##.aos-animate
@@ -785,7 +786,9 @@ spotlightpa.org##.ga\:component\:main\:homepage\:promo-image
 spotlightpa.org##.ga\:component\:main\:inline\:support
 thewalrus.ca##.gala_banner
 civitai.com##.gap-2[style*="250px;"]
+civitai.red##.gap-2[style*="250px;"]
 civitai.com##.gap-2[style*="280px;"]
+civitai.red##.gap-2[style*="280px;"]
 housefresh.com##.gb-container-eda5dcfe
 kitchenknifeforums.com,quadraphonicquad.com##.gb-donate_wrapper
 oxfordamerican.org##.gen-popup
@@ -1230,6 +1233,7 @@ fool.com##[data-pitch-placement]
 stuff.co.nz##[data-testid="article-footer-actions"]
 independent.co.uk##[data-testid="nsc-wrapper-support-us"]
 civitai.com##[height="250"]
+civitai.red##[height="250"]
 jurist.org##[href="/apply/"]
 asuracomic.net##[href="/subscription"]
 dailyhodl.com##[href="https://dailyhodl.com/alerts/"]
