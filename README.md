@@ -77,6 +77,10 @@ When a site is attempting to track, it'll be put into one of 4 categories.
 
 This repo also hosts the files for Fanboy's Annoyances List, EasyList Cookie List, Fanboy's Social Blocking List, and Fanboy's Notifications Blocking List.
 
+## Import lists
+
+The [filter list index](https://example-incorporated.github.io/easylist-edits/) provides direct plain-text URLs and Adblock Plus subscription links for each rendered list and custom list. Use the plain-text URL when importing into an application that requests a filter list URL.
+
 ## List issues
 
 Filter issues can be raised via [E-mail](mailto:easylist@protonmail.com), via [Forum](https://forums.lanik.us/), or via [Github](https://github.com/easylist/easylist/issues). Accountability and responsibility remain with the list authors and not with extensions and/or web browsers. 
