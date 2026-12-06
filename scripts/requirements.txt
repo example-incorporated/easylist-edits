@@ -1,1 +1,2 @@
+# Renderer used to publish the template lists.
 python-abp @ git+https://github.com/adblockplus/python-abp.git@4b0aec2c91f97446e6f20c908a28ab449cb626cc
